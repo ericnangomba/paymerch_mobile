@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCodeSvg from 'react-native-qrcode-svg';
 import { useColors } from '@/hooks/useColors';
+import Colors from '@/constants/colors';
 import {
   AccountType,
   BusinessCategory,
@@ -92,6 +93,8 @@ const businessCategoryIcons: Record<BusinessCategory, IconName> = {
 
 
 const logo = require('../assets/images/paymerchlogo.png');
+// White version (transparent PNG) for dark screens.
+const logoWhite = require('../assets/images/paymerchlogo-white.png');
 const logoMark = require('../assets/images/mlogo.png');
 
 const formatSyncedAt = (ts: number): string => {
@@ -599,7 +602,7 @@ function AuthScreen({ initialAuthMode }: { initialAuthMode?: 'login' | 'register
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.authTop}>
-        <Image source={logo} style={{ width: 210, height: 63, marginTop: 8 }} resizeMode="contain" />
+        <Image source={colors.background === Colors.dark.background ? logoWhite : logo} style={{ width: 210, height: 63, marginTop: 8 }} resizeMode="contain" />
         <Text style={styles.authTagline}>Get paid with one scan.</Text>
       </View>
       <View style={[styles.authSheet, { backgroundColor: colors.card }]}>
@@ -666,7 +669,7 @@ function AuthScreen({ initialAuthMode }: { initialAuthMode?: 'login' | 'register
       bounces={false}
     >
       <View style={styles.authTop}>
-        <Image source={logo} style={{ width: 210, height: 63, marginTop: 8 }} resizeMode="contain" />
+        <Image source={colors.background === Colors.dark.background ? logoWhite : logo} style={{ width: 210, height: 63, marginTop: 8 }} resizeMode="contain" />
         <Text style={styles.authTagline}>Get paid with one scan.</Text>
       </View>
       <View style={[styles.authSheet, { backgroundColor: colors.card }]}>
