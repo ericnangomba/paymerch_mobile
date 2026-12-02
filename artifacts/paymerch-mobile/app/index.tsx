@@ -2554,7 +2554,11 @@ export default function PaymerchHome() {
   const [cashOutBankPicker, setCashOutBankPicker] = useState(false);
   const [topUpBankId, setTopUpBankId] = useState<string | null>(null);
   const [topUpBankPicker, setTopUpBankPicker] = useState(false);
-  const [splashAcknowledged, setSplashAcknowledged] = useState(false);
+  // Coming back from Paystack checkout: skip the opening Register/Log in screen so a
+  // signed-in user lands straight in the wallet (a restored session still decides).
+  const [splashAcknowledged, setSplashAcknowledged] = useState(
+    () => Platform.OS === 'web' && typeof window !== 'undefined' && /[?&](paystack|reference|trxref)=/.test(window.location.search),
+  );
   const [authEntryMode, setAuthEntryMode] = useState<'login' | 'register' | undefined>(undefined);
   const [installPrompt, setInstallPrompt] = useState<DeferredInstallPrompt | null>(null);
   const colors = useColors();
