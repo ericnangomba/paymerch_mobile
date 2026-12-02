@@ -2549,6 +2549,7 @@ export default function PaymerchHome() {
   const [topUpAmount, setTopUpAmount] = useState('100');
   const [topUpPinModalVisible, setTopUpPinModalVisible] = useState(false);
   const [topUpError, setTopUpError] = useState('');
+  const [topUpViaPaystack, setTopUpViaPaystack] = useState(false);
   const [cashOutBankId, setCashOutBankId] = useState<string | null>(null);
   const [cashOutBankPicker, setCashOutBankPicker] = useState(false);
   const [topUpBankId, setTopUpBankId] = useState<string | null>(null);
@@ -2557,7 +2558,7 @@ export default function PaymerchHome() {
   const [authEntryMode, setAuthEntryMode] = useState<'login' | 'register' | undefined>(undefined);
   const [installPrompt, setInstallPrompt] = useState<DeferredInstallPrompt | null>(null);
   const colors = useColors();
-  const { cashOut, topUp, merchantBalance, buyerBalance, profile, enterDemoMode, demoMode } = useWallet();
+  const { paystackEnabled, paystackNotice, clearPaystackNotice, startPaystackTopUp, cashOut, topUp, merchantBalance, buyerBalance, profile, enterDemoMode, demoMode } = useWallet();
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -2594,6 +2595,15 @@ export default function PaymerchHome() {
   };
 
   const handleTopUpPinConfirm = async (enteredPin: string) => {
+    if (topUpViaPaystack) {
+      if (await startPaystackTopUp(Number(topUpAmount), enteredPin)) {
+        setTopUpPinModalVisible(false);
+        setTopUpError('');
+      } else {
+        setTopUpError('Could not start Paystack. Check your PIN and try again.');
+      }
+      return;
+    }
     if (await topUp(Number(topUpAmount), enteredPin)) {
       setTopUpVisible(false);
       setTopUpPinModalVisible(false);
@@ -2644,6 +2654,12 @@ export default function PaymerchHome() {
   const mainContent = (
     <View style={styles.appRoot}>
       {renderScreen()}
+      {paystackNotice ? (
+        <HapticPressable onPress={clearPaystackNotice} style={{ position: 'absolute', top: 12, left: 12, right: 12, zIndex: 50, backgroundColor: colors.foreground, borderRadius: 14, padding: 14 }}>
+          <Text style={{ color: '#F8F1E2', fontSize: 14, fontWeight: '600' }}>{paystackNotice}</Text>
+          <Text style={{ color: '#F8F1E2', fontSize: 12, marginTop: 4, opacity: 0.7 }}>Tap to close</Text>
+        </HapticPressable>
+      ) : null}
       {['home', 'pay', 'vas'].includes(screen) ? <BottomNav screen={screen} onNavigate={navigate} /> : null}
       <Modal visible={cashOutVisible} transparent animationType="slide" onRequestClose={() => setCashOutVisible(false)}>
         <View style={styles.modalBackdrop}>
@@ -2755,6 +2771,7 @@ export default function PaymerchHome() {
               </View>
               <HapticPressable
                 onPress={() => {
+                  setTopUpViaPaystack(false);
                   setTopUpPinModalVisible(true);
                 }}
                 disabled={Number(topUpAmount) <= 0 || Number(topUpAmount) > 50000 || (!profile.bankName && !topUpBankId)}
@@ -2763,6 +2780,24 @@ export default function PaymerchHome() {
                 <Feather name="plus-circle" size={18} color={colors.buttonForeground} />
                 <Text style={[styles.primaryButtonText, { color: colors.buttonForeground }]}>Confirm top up</Text>
               </HapticPressable>
+              {paystackEnabled && !demoMode ? (
+                <HapticPressable
+                  onPress={() => {
+                    setTopUpViaPaystack(true);
+                    setTopUpPinModalVisible(true);
+                  }}
+                  disabled={Number(topUpAmount) < 1 || Number(topUpAmount) > 5000}
+                  style={[styles.primaryButton, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, marginTop: 10 }]}
+                >
+                  <Feather name="credit-card" size={18} color={colors.foreground} />
+                  <Text style={[styles.primaryButtonText, { color: colors.foreground }]}>Pay with Paystack (test card)</Text>
+                </HapticPressable>
+              ) : null}
+              {paystackEnabled && !demoMode ? (
+                <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 8 }}>
+                  Paystack test mode: use a Paystack test card. No real money moves. Limit R5,000.
+                </Text>
+              ) : null}
             </ScrollView>
           </View>
         </View>

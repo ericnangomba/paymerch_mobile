@@ -18,6 +18,7 @@ import {
   verifyPin as apiVerifyPin,
 } from '../lib/api-dispatch';
 import { demoApi, DEMO_PIN } from '../lib/demo-api';
+import { customFetch } from '@workspace/api-client-react';
 import type { Profile as ApiProfile, WalletState } from '@workspace/api-client-react';
 
 export type TransactionStatus = 'SUCCESS' | 'PENDING SYNC' | 'FAILED';
@@ -132,6 +133,10 @@ type WalletContextValue = {
   vendVas: (kind: 'VAS_ELEC' | 'VAS_AIRTIME', amount: number, destination: string) => string | null;
   cashOut: (amount: number, pin: string) => Promise<boolean>;
   topUp: (amount: number, pin: string) => Promise<boolean>;
+  paystackEnabled: boolean;
+  paystackNotice: string;
+  clearPaystackNotice: () => void;
+  startPaystackTopUp: (amount: number, pin: string) => Promise<boolean>;
   setBusinessCategory: (category: BusinessCategory) => void;
   demoMode: boolean;
   demoPin: string;
@@ -199,6 +204,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [biometricLabel, setBiometricLabel] = useState('Use biometrics');
   const sessionTokenRef = useRef<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
+  const [paystackEnabled, setPaystackEnabled] = useState(false);
+  const [paystackNotice, setPaystackNotice] = useState('');
 
   useEffect(() => {
     setAuthTokenGetter(() => sessionTokenRef.current);
@@ -717,6 +724,81 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [online, requestReauth, cacheWallet],
   );
 
+  // Paystack TEST checkout (web only). The server credits the wallet only
+  // after Paystack confirms the payment; the app just sends the user there
+  // and checks the result when they come back.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || demoMode) return;
+    let cancelled = false;
+    customFetch<{ enabled: boolean }>('/api/wallet/paystack/status')
+      .then((r) => { if (!cancelled) setPaystackEnabled(Boolean(r?.enabled)); })
+      .catch(() => { if (!cancelled) setPaystackEnabled(false); });
+    return () => { cancelled = true; };
+  }, [demoMode]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || demoMode || !signedIn || !online) return;
+    let reference = '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      reference = params.get('reference') || params.get('trxref') || window.localStorage.getItem('paymerch-paystack-ref') || '';
+    } catch { /* storage unavailable */ }
+    if (!/^pm_[a-f0-9]{32}$/.test(reference)) return;
+    let cancelled = false;
+    customFetch<{ result: string; wallet?: WalletState }>('/api/wallet/paystack/verify', {
+      method: 'POST',
+      body: JSON.stringify({ reference }),
+    })
+      .then(async (r) => {
+        if (cancelled) return;
+        if (r.result === 'PENDING') {
+          setPaystackNotice('Your Paystack payment is still being confirmed. Reopen the app in a minute.');
+          return;
+        }
+        try {
+          window.localStorage.removeItem('paymerch-paystack-ref');
+          window.history.replaceState({}, '', window.location.pathname);
+        } catch { /* ignore */ }
+        if (r.result === 'CREDITED' && r.wallet) {
+          applyWalletState(r.wallet, { setBuyerBalance, setMerchantBalance, setTransactions });
+          await cacheWallet(r.wallet);
+          setPaystackNotice('Paystack test payment received. Your wallet has been topped up with test money.');
+        } else if (r.result === 'ALREADY_CREDITED') {
+          setPaystackNotice('That Paystack payment was already added to your wallet.');
+        } else {
+          setPaystackNotice('The Paystack payment was not completed, so nothing was added.');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPaystackNotice('Could not check the Paystack payment yet. Reopen the app to try again.');
+      });
+    return () => { cancelled = true; };
+  }, [signedIn, online, demoMode, cacheWallet]);
+
+  const clearPaystackNotice = useCallback(() => setPaystackNotice(''), []);
+
+  const startPaystackTopUp = useCallback(
+    async (amount: number, pin: string): Promise<boolean> => {
+      if (!online || demoMode || Platform.OS !== 'web') return false;
+      const safeAmount = Math.round(amount * 100) / 100;
+      if (safeAmount < 1) return false;
+      const reauthToken = await requestReauth(pin, 'top-up');
+      if (!reauthToken) return false;
+      try {
+        const r = await customFetch<{ authorizationUrl: string; reference: string }>('/api/wallet/paystack/start', {
+          method: 'POST',
+          body: JSON.stringify({ amount: safeAmount, reauthToken }),
+        });
+        try { window.localStorage.setItem('paymerch-paystack-ref', r.reference); } catch { /* ignore */ }
+        window.location.assign(r.authorizationUrl);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [online, demoMode, requestReauth],
+  );
+
   const updateBusinessCategory = useCallback((category: BusinessCategory) => {
     setBusinessCategory(category);
     setProfile((current) =>
@@ -756,6 +838,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       vendVas,
       cashOut,
       topUp,
+      paystackEnabled,
+      paystackNotice,
+      clearPaystackNotice,
+      startPaystackTopUp,
       setBusinessCategory: updateBusinessCategory,
       demoMode,
       demoPin: DEMO_PIN,
@@ -792,6 +878,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       vendVas,
       cashOut,
       topUp,
+      paystackEnabled,
+      paystackNotice,
+      clearPaystackNotice,
+      startPaystackTopUp,
       updateBusinessCategory,
       demoMode,
       enterDemoMode,
