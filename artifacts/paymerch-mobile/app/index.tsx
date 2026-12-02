@@ -2770,9 +2770,12 @@ export default function PaymerchHome() {
                 <Text style={[styles.cashOutBankNoteText, { color: colors.foreground }]}>
                   {demoMode
                     ? 'Test top-up only: it adds test money to your demo wallet on this device. The bank shown is where a debit would come from in production - no real money moves.'
-                    : 'Test top-up only: it adds test money to your pilot wallet on the pilot server. The bank shown is where a debit would come from in production - no real money moves.'}
+                    : paystackEnabled
+                      ? 'You will pay on the Paystack page with a test card. Test mode only: no real money moves.'
+                      : 'Test top-up only: it adds test money to your pilot wallet on the pilot server. The bank shown is where a debit would come from in production - no real money moves.'}
                 </Text>
               </View>
+              {paystackEnabled && !demoMode ? null : (
               <HapticPressable
                 onPress={() => {
                   setTopUpViaPaystack(false);
@@ -2784,6 +2787,7 @@ export default function PaymerchHome() {
                 <Feather name="plus-circle" size={18} color={colors.buttonForeground} />
                 <Text style={[styles.primaryButtonText, { color: colors.buttonForeground }]}>Confirm top up</Text>
               </HapticPressable>
+              )}
               {paystackEnabled && !demoMode ? (
                 <HapticPressable
                   onPress={() => {
@@ -2791,10 +2795,10 @@ export default function PaymerchHome() {
                     setTopUpPinModalVisible(true);
                   }}
                   disabled={Number(topUpAmount) < 1 || Number(topUpAmount) > 5000}
-                  style={[styles.primaryButton, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, marginTop: 10 }]}
+                  style={[styles.primaryButton, { backgroundColor: colors.button, marginTop: 18 }]}
                 >
-                  <Feather name="credit-card" size={18} color={colors.foreground} />
-                  <Text style={[styles.primaryButtonText, { color: colors.foreground }]}>Pay with Paystack (test card)</Text>
+                  <Feather name="credit-card" size={18} color={colors.buttonForeground} />
+                  <Text style={[styles.primaryButtonText, { color: colors.buttonForeground }]}>Pay with Paystack (test card)</Text>
                 </HapticPressable>
               ) : null}
               {paystackEnabled && !demoMode ? (
